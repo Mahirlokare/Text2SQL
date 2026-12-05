@@ -403,6 +403,35 @@ def logout():
     return redirect(url_for("login"))
 
 
+_DIALECT_KEY_BY_LABEL = {v[1]: k for k, v in DIALECT_MAP.items()}
+
+
+def _split_schema_tables(assumed_schema: str) -> list[str]:
+    """Splits 't1(a, b), t2(c, d)' at top-level commas outside parentheses."""
+    text = (assumed_schema or "").strip()
+    if not text:
+        return []
+    parts, buf, depth = [], [], 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+            buf.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch == "," and depth == 0:
+            item = "".join(buf).strip()
+            if item:
+                parts.append(item)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 # ---------- universal SQL query agent workspace ----------
 @app.route("/app", methods=["GET", "POST"])
 @login_required
@@ -429,6 +458,7 @@ def dashboard():
                 "sql": r.sql,
                 "explanation": r.explanation,
                 "assumed_schema": r.assumed_schema,
+                "schema_tables": _split_schema_tables(r.assumed_schema),
                 "source": r.source,
                 "model_name": r.model_name,
                 "fallback_notice": r.fallback_notice,
@@ -454,6 +484,7 @@ def dashboard():
     hist = [
         {
             "dialect": h["dialect"],
+            "dialect_key": _DIALECT_KEY_BY_LABEL.get(h["dialect"], "postgresql"),
             "question": cipher.decrypt(h["question_enc"]),
             "sql": cipher.decrypt(h["sql_enc"]),
             "ok": h["ok"],
@@ -469,6 +500,17 @@ def dashboard():
         dialects=dialects,
         selected_dialect=selected_dialect,
     )
+
+
+@app.route("/history/clear", methods=["POST"])
+@login_required
+def clear_history():
+    db().execute("DELETE FROM history_v2 WHERE user_id=?", (session["uid"],))
+    db().commit()
+    session.pop("sql_hist", None)
+    session.pop("last_sql", None)
+    flash("Encrypted query history cleared.", "info")
+    return redirect(url_for("dashboard"))
 
 
 @app.route("/download.sql")

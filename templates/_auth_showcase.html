@@ -1,0 +1,45 @@
+<section class="auth-showcase" aria-label="Product Capabilities">
+  <div>
+    <span class="showcase-eyebrow">Universal NL-to-SQL Workbench</span>
+    <h2>Plain English to AST-verified SQL across any domain.</h2>
+    <p class="showcase-lead">Ask questions about hospitals, banking, SaaS, aviation, HR, or schema design without connecting a database or uploading CSV files.</p>
+  </div>
+
+  <div class="preview-terminal">
+    <div class="preview-head">
+      <div class="term-dots" aria-hidden="true">
+        <span class="dot dot-r"></span>
+        <span class="dot dot-y"></span>
+        <span class="dot dot-g"></span>
+      </div>
+      <span>postgresql · AST Syntax Verified</span>
+    </div>
+    <pre class="code-preview">WITH flagged AS (
+  SELECT account_id, COUNT(*) OVER (
+    PARTITION BY account_id
+    ORDER BY created_at
+    RANGE BETWEEN INTERVAL '24 hours' PRECEDING AND CURRENT ROW
+  ) AS burst_txns
+  FROM transactions
+  WHERE amount &gt; 10000
+)
+SELECT DISTINCT account_id, burst_txns
+FROM flagged
+WHERE burst_txns &gt; 3;</pre>
+  </div>
+
+  <div class="spec-list">
+    <div class="spec-item">
+      <strong>7 SQL Dialects</strong>
+      <span>PostgreSQL, MySQL, SQLite, T-SQL, BigQuery, Snowflake, Oracle</span>
+    </div>
+    <div class="spec-item">
+      <strong>Zero DB Upload</strong>
+      <span>Automatically infers realistic normalized schemas on the fly</span>
+    </div>
+    <div class="spec-item">
+      <strong>Encrypted Vault</strong>
+      <span>Fernet AES + HMAC blind indexing with strict CSP &amp; CSRF</span>
+    </div>
+  </div>
+</section>

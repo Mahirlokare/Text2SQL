@@ -1,18 +1,24 @@
-{% extends "base.html" %}{% block body %}
-<div class="auth">
-  <div class="card">
+{% extends "base.html" %}
+{% block title %}Sign In — QueryPilot AI{% endblock %}
+{% block body %}
+<div class="auth-shell">
+  {% include "_auth_showcase.html" %}
+  <section class="auth-panel">
     <h1>Welcome back</h1>
-    <p class="sub">Sign in to generate SQL for any domain in plain English.</p>
+    <p class="sub">Sign in to open your SQL workbench and encrypted query vault.</p>
     {% include "_flashes.html" %}
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="email">Email</label>
-      <input id="email" type="email" name="email" autocomplete="email" required autofocus>
+      <input id="email" type="email" name="email" autocomplete="email" placeholder="you@domain.com" required autofocus>
       <label for="password">Password</label>
-      <input id="password" type="password" name="password" autocomplete="current-password" required>
+      <div class="pw-wrap">
+        <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Enter your password" required>
+        <button type="button" class="pw-toggle" data-toggle-pw="password">Show</button>
+      </div>
       <button class="full" type="submit">Sign in</button>
     </form>
-  </div>
-  <div class="foot">New here? <a href="{{ url_for('signup') }}">Create an account</a> · <a href="{{ url_for('resend') }}">Resend confirmation</a></div>
+    <div class="foot">New here? <a href="{{ url_for('signup') }}">Create an account</a> · <a href="{{ url_for('resend') }}">Resend confirmation</a></div>
+  </section>
 </div>
 {% endblock %}

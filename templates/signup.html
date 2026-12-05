@@ -1,20 +1,30 @@
-{% extends "base.html" %}{% block body %}
-<div class="auth">
-  <div class="card">
+{% extends "base.html" %}
+{% block title %}Create Account — QueryPilot AI{% endblock %}
+{% block body %}
+<div class="auth-shell">
+  {% include "_auth_showcase.html" %}
+  <section class="auth-panel">
     <h1>Create account</h1>
-    <p class="sub">Create your encrypted QueryPilot AI account.</p>
+    <p class="sub">Set up your encrypted QueryPilot AI workspace.</p>
     {% include "_flashes.html" %}
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="name">Full Name</label>
-      <input id="name" name="name" autocomplete="name" maxlength="100" required autofocus>
+      <input id="name" name="name" autocomplete="name" maxlength="100" placeholder="Your name" required autofocus>
       <label for="email">Email</label>
-      <input id="email" type="email" name="email" autocomplete="email" maxlength="254" required>
+      <input id="email" type="email" name="email" autocomplete="email" maxlength="254" placeholder="you@domain.com" required>
       <label for="password">Password (min 8 chars, include a letter &amp; number/symbol)</label>
-      <input id="password" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      <div class="pw-wrap">
+        <input id="password" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Create a strong password" required>
+        <button type="button" class="pw-toggle" data-toggle-pw="password">Show</button>
+      </div>
+      <div class="pw-rules" id="pwRules">
+        <span class="pw-rule" data-rule="len">8+ characters</span>
+        <span class="pw-rule" data-rule="mix">Letter + number/symbol</span>
+      </div>
       <button class="full" type="submit">Sign up</button>
     </form>
-  </div>
-  <div class="foot">Already registered? <a href="{{ url_for('login') }}">Sign in</a></div>
+    <div class="foot">Already registered? <a href="{{ url_for('login') }}">Sign in</a></div>
+  </section>
 </div>
 {% endblock %}

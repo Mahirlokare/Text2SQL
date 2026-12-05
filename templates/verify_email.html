@@ -1,6 +1,9 @@
-{% extends "base.html" %}{% block body %}
-<div class="auth">
-  <div class="card center">
+{% extends "base.html" %}
+{% block title %}Confirm Account — QueryPilot AI{% endblock %}
+{% block body %}
+<div class="auth-shell">
+  {% include "_auth_showcase.html" %}
+  <section class="auth-panel center">
     {% if sent %}
       <h1>Check your inbox</h1>
       <p class="sub">We sent a single-use confirmation link to <b>{{ email }}</b>. Click it to activate your account.</p>
@@ -11,6 +14,6 @@
       <p class="meta mt-8">Single-use cryptographic confirmation token (no external mail service required).</p>
     {% endif %}
     <div class="mt-12"><a class="btn alt" href="{{ url_for('login') }}">Back to sign in</a></div>
-  </div>
+  </section>
 </div>
 {% endblock %}

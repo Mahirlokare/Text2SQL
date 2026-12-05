@@ -49,10 +49,15 @@ def test_health_and_home_redirects_and_brand_logo(ui_client):
 def test_static_assets_served_and_clean(ui_client):
     css = ui_client.get("/static/style.css")
     js = ui_client.get("/static/app.js")
+    fav = ui_client.get("/static/favicon.svg")
+    logo = ui_client.get("/static/logo.svg")
     assert css.status_code == 200
     assert js.status_code == 200
+    assert fav.status_code == 200 and b"<svg" in fav.data
+    assert logo.status_code == 200 and b"<svg" in logo.data
     assert b"googleapis" not in css.data
     assert b"copyBtn" in js.data
+    assert b"highlightSQL" in js.data
 
 
 def test_workspace_has_no_db_or_csv_upload_and_persists_history(ui_client):
@@ -74,6 +79,11 @@ def test_workspace_has_no_db_or_csv_upload_and_persists_history(ui_client):
     # /download.sql redirects back to /app when no query has been run yet
     assert ui_client.get("/download.sql").status_code == 302
 
+    # Check empty-state dashboard has zero inline scripts/styles too
+    assert b"onclick=" not in dash.data
+    assert b"style=" not in dash.data
+    assert b"fonts.googleapis.com" not in dash.data
+
     # Run a query and verify explanation, model badge, Copy/Download controls, and decrypted history
     tok = _csrf(dash.data)
     res = ui_client.post("/app", data={"csrf_token": tok, "dialect": "postgresql", "question": "Top 5 hospitals by number of patients"})
@@ -94,3 +104,11 @@ def test_workspace_has_no_db_or_csv_upload_and_persists_history(ui_client):
     dl = ui_client.get("/download.sql")
     assert dl.status_code == 200
     assert "attachment; filename=query.sql" in dl.headers.get("Content-Disposition", "")
+
+    # POST /history/clear removes stored encrypted history and clears last_sql
+    tok = _csrf(again.data)
+    cleared = ui_client.post("/history/clear", data={"csrf_token": tok}, follow_redirects=True)
+    assert cleared.status_code == 200
+    assert b"Encrypted query history cleared." in cleared.data
+    assert b"Top 5 hospitals by number of patients" not in cleared.data
+    assert ui_client.get("/download.sql").status_code == 302

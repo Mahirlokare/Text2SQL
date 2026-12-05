@@ -68,7 +68,7 @@ def test_strict_security_headers_and_no_google_fonts(sec_client):
 
 def test_csrf_blocks_forged_posts(sec_client):
     client, _ = sec_client
-    for path in ("/login", "/signup", "/resend", "/app", "/logout"):
+    for path in ("/login", "/signup", "/resend", "/app", "/logout", "/history/clear"):
         r = client.post(path, data={"email": "x@y.com", "password": "Password1!"})
         assert r.status_code == 403, f"Expected 403 CSRF block on {path}"
 

@@ -1,14 +1,39 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QueryPilot AI</title>
+<title>{% block title %}QueryPilot AI — Universal SQL Workbench{% endblock %}</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script defer src="{{ url_for('static', filename='app.js') }}"></script>
 </head><body>
-<div class="nav"><a class="logo" href="{{ url_for('index') }}">Query<span>Pilot</span> AI</a>
-<div class="nav-right">{% if session.uid %}<span>Hi, {{ session.name }}</span>
-<form method="post" action="{{ url_for('logout') }}" class="inline-form">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button type="submit" class="link-btn">Sign out</button>
-</form>{% endif %}</div></div>
-{% block body %}{% endblock %}
+<header class="nav">
+  <div class="nav-inner">
+    <div class="brand-wrap">
+      <img src="{{ url_for('static', filename='logo.svg') }}" alt="" class="brand-icon" width="28" height="28">
+      <a class="logo" href="{{ url_for('index') }}">Query<span>Pilot</span> AI</a>
+    </div>
+    <div class="nav-status" aria-hidden="true">
+      <span class="status-dot"></span>
+      <span>7 SQL Dialects · AST Verified · Encrypted at Rest</span>
+    </div>
+    <div class="nav-right">
+      {% if session.uid %}
+        <span class="user-pill">Hi, {{ session.name }}</span>
+        <form method="post" action="{{ url_for('logout') }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="link-btn">Sign out</button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('login') }}">Sign in</a>
+        <a class="btn sm" href="{{ url_for('signup') }}">Create account</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+<main class="page-body">{% block body %}{% endblock %}</main>
+<footer class="site-foot">
+  <div class="site-foot-inner">
+    <span>QueryPilot AI — Universal Multi-Dialect Text-to-SQL Workbench</span>
+    <span>No DB Upload Needed · SQLGlot AST Checked · Fernet AES + HMAC Protected</span>
+  </div>
+</footer>
 </body></html>
