@@ -1,6 +1,10 @@
+"""Independent security tests: CSP, zero Google Fonts, CSRF, AEAD encryption at rest,
+tamper detection, single-use tokens, lockout, rate limiting, and payload size cap."""
 import re
 from pathlib import Path
 import pytest
+
+from core.security import FieldCipher, SlidingWindowLimiter
 
 
 def _csrf(html: bytes) -> str:
@@ -24,6 +28,20 @@ def sec_client(tmp_path, monkeypatch):
     return web.app.test_client(), Path(web.USERS_DB)
 
 
+def test_field_cipher_roundtrip_tamper_rejection_and_blind_index():
+    c1 = FieldCipher("master-secret-key-one")
+    c2 = FieldCipher("master-secret-key-two")
+    ct = c1.encrypt("sensitive@example.com")
+    assert "sensitive" not in ct
+    assert c1.decrypt(ct) == "sensitive@example.com"
+    # Wrong key or tampered ciphertext fails cleanly
+    assert c2.decrypt(ct) == ""
+    assert c1.decrypt(ct[:-2] + "AA") == ""
+    # Blind index is case-insensitive and deterministic
+    assert c1.blind_index("User@Example.com") == c1.blind_index("user@example.com")
+    assert c1.blind_index("user@example.com") != c2.blind_index("user@example.com")
+
+
 def test_strict_security_headers_and_no_google_fonts(sec_client):
     client, _ = sec_client
     resp = client.get("/login")
@@ -33,9 +51,12 @@ def test_strict_security_headers_and_no_google_fonts(sec_client):
     assert "script-src 'self'" in csp
     assert "style-src 'self'" in csp
     assert "frame-ancestors 'none'" in csp
+    assert "object-src 'none'" in csp
     assert resp.headers.get("X-Frame-Options") == "DENY"
     assert resp.headers.get("X-Content-Type-Options") == "nosniff"
     assert resp.headers.get("Referrer-Policy") == "no-referrer"
+    assert resp.headers.get("Cross-Origin-Opener-Policy") == "same-origin"
+    assert resp.headers.get("Cross-Origin-Resource-Policy") == "same-origin"
     assert "no-store" in resp.headers.get("Cache-Control", "")
     assert b"fonts.googleapis.com" not in resp.data
     assert b"fonts.gstatic.com" not in resp.data
@@ -93,25 +114,42 @@ def test_sensitive_data_encrypted_at_rest_and_single_use_confirm(sec_client):
 
 def test_account_lockout_after_failed_logins_and_weak_password_rejected(sec_client):
     client, _ = sec_client
-    # Weak password rejected
     tok = _csrf(client.get("/signup").data)
     weak = client.post("/signup", data={
         "csrf_token": tok, "name": "Test", "email": "lock@example.com", "password": "onlyletters"
     })
     assert b"at least one letter and one number or symbol" in weak.data
 
-    # Create confirmed user
     r = client.post("/signup", data={
         "csrf_token": tok, "name": "Test", "email": "lock@example.com", "password": "ValidPass1!"
     })
     m = re.search(rb'href="([^"]*/confirm/[^"]+)"', r.data)
     client.get(m.group(1).decode("utf-8"), follow_redirects=True)
 
-    # 5 wrong passwords trigger lockout
     tok = _csrf(client.get("/login").data)
     for _ in range(5):
         client.post("/login", data={"csrf_token": tok, "email": "lock@example.com", "password": "WrongPassword9!"})
 
-    # 6th attempt even with CORRECT password is locked
     locked = client.post("/login", data={"csrf_token": tok, "email": "lock@example.com", "password": "ValidPass1!"})
     assert b"temporarily locked" in locked.data
+
+
+def test_rate_limiting_and_payload_size_limit(sec_client):
+    client, _ = sec_client
+    lim = SlidingWindowLimiter()
+    assert lim.check("k", 2, 60) == (True, 0)
+    assert lim.check("k", 2, 60) == (True, 0)
+    allowed, retry = lim.check("k", 2, 60)
+    assert allowed is False and retry >= 1
+
+    # Exceeding 15 POST /login calls in 5 min returns 429 Too Many Requests
+    tok = _csrf(client.get("/login").data)
+    statuses = [
+        client.post("/login", data={"csrf_token": tok, "email": "flood@example.com", "password": "Wrong1!"}).status_code
+        for _ in range(16)
+    ]
+    assert 429 in statuses
+
+    # Oversized payload (>32 KB) returns 413 Payload Too Large
+    big = client.post("/login", data={"csrf_token": tok, "email": "a@b.com", "password": "A" * 40000})
+    assert big.status_code == 413
