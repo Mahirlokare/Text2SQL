@@ -429,14 +429,18 @@ def dashboard():
                 "sql": r.sql,
                 "explanation": r.explanation,
                 "assumed_schema": r.assumed_schema,
+                "source": r.source,
+                "model_name": r.model_name,
+                "fallback_notice": r.fallback_notice,
                 "syntax_valid": r.syntax_valid,
                 "err": r.error,
                 "latency": r.latency_s,
             }
             if not r.error and r.sql:
-                user_hist.append((q, r.sql))
-                session["sql_hist"] = user_hist[-4:]
                 session["last_sql"] = r.sql
+                if r.source == "llm":
+                    user_hist.append((q, r.sql))
+                    session["sql_hist"] = user_hist[-2:]
             db().execute(
                 "INSERT INTO history_v2(user_id,dialect,question_enc,sql_enc,ok) VALUES(?,?,?,?,?)",
                 (session["uid"], r.dialect_label, cipher.encrypt(q), cipher.encrypt(r.sql), 0 if r.error else 1),

@@ -74,18 +74,21 @@ def test_workspace_has_no_db_or_csv_upload_and_persists_history(ui_client):
     # /download.sql redirects back to /app when no query has been run yet
     assert ui_client.get("/download.sql").status_code == 302
 
-    # Run a query and verify explanation, Copy/Download controls, and decrypted history
+    # Run a query and verify explanation, model badge, Copy/Download controls, and decrypted history
     tok = _csrf(dash.data)
-    res = ui_client.post("/app", data={"csrf_token": tok, "dialect": "postgresql", "question": "Top 5 hospitals by patient count"})
+    res = ui_client.post("/app", data={"csrf_token": tok, "dialect": "postgresql", "question": "Top 5 hospitals by number of patients"})
     assert res.status_code == 200
     assert b'id="sqlOut"' in res.data
     assert b'id="copyBtn"' in res.data
     assert b"AST Syntax Verified" in res.data
-    assert b"Top 5 hospitals by patient count" in res.data
+    assert b"Offline SQL Synthesizer" in res.data
+    assert b"Top 5 hospitals by number of patients" in res.data
+    assert b"onclick=" not in res.data
+    assert b"style=" not in res.data
 
     # Reload /app and confirm encrypted history decrypts properly
     again = ui_client.get("/app")
-    assert b"Top 5 hospitals by patient count" in again.data
+    assert b"Top 5 hospitals by number of patients" in again.data
 
     # Download .sql works
     dl = ui_client.get("/download.sql")

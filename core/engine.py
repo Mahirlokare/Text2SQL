@@ -13,6 +13,9 @@ class QueryResult:
     sql: str = ""
     explanation: str = ""
     assumed_schema: str = ""
+    source: str = "llm"
+    model_name: str = ""
+    fallback_notice: str | None = None
     syntax_valid: bool = True
     error: str | None = None
     latency_s: float = 0.0
@@ -51,6 +54,15 @@ class Text2SQLEngine:
             res.sql = formatted_sql
             res.explanation = gen_out.explanation
             res.assumed_schema = gen_out.assumed_schema
+            res.source = getattr(gen_out, "source", "llm")
+            res.model_name = getattr(gen_out, "model_name", "")
+            retry_s = getattr(gen_out, "rate_limited_retry", 0)
+            if res.source != "llm" and retry_s > 0:
+                res.fallback_notice = (
+                    f"The free keyless AI endpoint is currently in its 45-second rate-limit cooldown (~{retry_s}s remaining), "
+                    f"so the built-in offline SQL synthesizer generated this query. Retry in ~{retry_s}s for the full AI model, "
+                    f"or configure a free GEMINI_API_KEY / GROQ_API_KEY."
+                )
             res.syntax_valid = valid
             if not formatted_sql:
                 res.error = warn or "Could not generate SQL for this prompt."

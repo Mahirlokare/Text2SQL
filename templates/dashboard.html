@@ -47,6 +47,7 @@
         <div>
           <span class="badge">{{ result.dialect_label }}</span>
           {% if result.syntax_valid %}<span class="badge ok">AST Syntax Verified</span>{% endif %}
+          {% if result.model_name %}<span class="badge {% if result.source == 'llm' %}ok{% else %}warn{% endif %}">{{ result.model_name }}</span>{% endif %}
           <span class="meta">· {{ result.latency }}s</span>
         </div>
         {% if result.sql %}
@@ -56,6 +57,10 @@
           </div>
         {% endif %}
       </div>
+
+      {% if result.fallback_notice %}
+        <div class="flash info mt-8">{{ result.fallback_notice }}</div>
+      {% endif %}
 
       <p class="res-q"><b>{{ result.q }}</b></p>
 

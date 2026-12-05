@@ -1,12 +1,15 @@
 """Independent tests for the Universal Multi-Dialect Text-to-SQL Engine and LLM wrapper."""
+import io
 import json
+import urllib.error
 from unittest.mock import MagicMock, patch
 import pytest
 
 from core.engine import Text2SQLEngine
-from core.llm import (FreeOpenLLMClient, GeneratedSQL, SQLGenerator,
-                      UniversalSQLSynthesizer, _parse_agent_response)
-from core.validator import DIALECT_MAP
+from core.llm import (FreeOpenLLMClient, GeneratedSQL, LLMRateLimitError,
+                      SQLGenerator, UniversalSQLSynthesizer,
+                      _parse_agent_response)
+from core.validator import DIALECT_MAP, format_and_check_sql
 
 
 def test_parse_agent_response_formats():
@@ -82,3 +85,90 @@ def test_engine_tracks_multi_turn_history_and_handles_unknown_dialect(monkeypatc
     r = eng.ask("Count active users", dialect="nonexistent_dialect")
     assert r.dialect == "postgresql"
     assert len(eng.history) == 1
+
+
+def test_parse_agent_response_multiline_and_think_blocks():
+    raw = (
+        "<think>Thinking step by step about SQL...</think>\n"
+        '{"sql": "SELECT id,\n  name\nFROM users", "explanation": "Lists users.", "assumed_schema": "users(id, name)"}'
+    )
+    parsed = _parse_agent_response(raw)
+    assert "SELECT id" in parsed.sql
+    assert "FROM users" in parsed.sql
+    assert "explanation" not in parsed.sql
+
+
+def test_free_llm_402_rate_limit_behavior(monkeypatch):
+    monkeypatch.delenv("POLLINATIONS_API_KEY", raising=False)
+    client = FreeOpenLLMClient()
+
+    # Retry after 38s -> raises LLMRateLimitError immediately without sleeping
+    body_38 = json.dumps({"error": {"code": "FREE_LIMIT", "message": "Free limit reached. Retry after 38s"}}).encode()
+    err_38 = urllib.error.HTTPError(client.ENDPOINT, 402, "Payment Required", {}, io.BytesIO(body_38))
+    with patch("urllib.request.urlopen", side_effect=err_38) as mock_open:
+        with pytest.raises(LLMRateLimitError) as exc:
+            client.chat("sys", "usr")
+        assert exc.value.retry_after == 38
+        assert mock_open.call_count == 1
+
+    # Retry after 1s -> sleeps briefly and succeeds on retry
+    body_1 = json.dumps({"error": {"code": "FREE_LIMIT", "message": "Retry after 1s"}}).encode()
+    err_1 = urllib.error.HTTPError(client.ENDPOINT, 402, "Payment Required", {}, io.BytesIO(body_1))
+    ok_resp = MagicMock()
+    ok_resp.__enter__.return_value = ok_resp
+    ok_resp.read.return_value = json.dumps({"choices": [{"message": {"content": '{"sql":"SELECT 1","explanation":"ok","assumed_schema":""}'}}]}).encode()
+    with patch("urllib.request.urlopen", side_effect=[err_1, ok_resp]) as mock_open, patch("time.sleep") as mock_sleep:
+        out = client.chat("sys", "usr")
+        assert "SELECT 1" in out
+        assert mock_open.call_count == 2
+        mock_sleep.assert_called_once_with(2)
+
+
+def test_generator_lru_cache_and_fallback_rate_limit_notice(monkeypatch):
+    monkeypatch.delenv("OFFLINE_SQL_ONLY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    gen = SQLGenerator()
+
+    llm_json = json.dumps({"sql": "SELECT DISTINCT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1", "explanation": "ok", "assumed_schema": "employees(id, salary)"})
+    with patch.object(FreeOpenLLMClient, "chat", return_value=llm_json) as mock_chat:
+        g1 = gen.generate_universal("What is the second highest salary in the employees table", "postgresql")
+        g2 = gen.generate_universal("What is the second highest salary in the employees table", "postgresql")
+        assert g1.source == "llm"
+        assert g2.source == "llm"
+        assert g2.sql == g1.sql
+        assert mock_chat.call_count == 1
+
+    # Fallback on rate limit is NOT cached and surfaces retry_after via engine notice
+    eng = Text2SQLEngine(gen)
+    with patch.object(FreeOpenLLMClient, "chat", side_effect=LLMRateLimitError("cooldown", retry_after=35)) as mock_chat:
+        r1 = eng.ask("Find customers who never placed an order", dialect="postgresql")
+        r2 = eng.ask("Find customers who never placed an order", dialect="postgresql")
+        assert r1.source == "offline_synthesizer"
+        assert r1.fallback_notice is not None and "35s" in r1.fallback_notice
+        assert mock_chat.call_count == 2
+
+
+@pytest.mark.parametrize("query,must_contain,must_not_contain", [
+    ("What is the second highest salary in the employees table", ["employees", "salary", "OFFSET 1"], ["seconds"]),
+    ("Find customers who never placed an order", ["customers", "orders", "LEFT JOIN", "IS NULL"], []),
+    ("Detect accounts with more than 3 transactions over $10,000 within 24 hours", ["10000", "24", "3"], ["amount > 3"]),
+    ("Students whose GPA is above their department average", ["students", "gpa", "AVG", "department"], []),
+    ("Top 5 hospitals by number of patients", ["hospitals", "patients", "COUNT"], ["GROUP BY h.number"]),
+    ("Top 5 cardiologists by patient recovery rate in 2025", ["2025", "NULLIF", "LIMIT 5"], []),
+    ("Products priced between 50 and 150", ["BETWEEN 50 AND 150"], []),
+])
+def test_synthesizer_tricky_real_world_queries(query, must_contain, must_not_contain):
+    syn = UniversalSQLSynthesizer()
+    res = syn.synthesize(query, dialect="postgresql")
+    assert res.source == "offline_synthesizer"
+    sql_upper = res.sql.upper()
+    for token in must_contain:
+        assert token.upper() in sql_upper, f"Expected {token!r} in SQL for {query!r}:\n{res.sql}"
+    for bad in must_not_contain:
+        assert bad.upper() not in sql_upper, f"Unexpected {bad!r} in SQL for {query!r}:\n{res.sql}"
+
+    for d_key in DIALECT_MAP:
+        formatted, ok, err = format_and_check_sql(res.sql, dialect=d_key)
+        assert ok is True and not err and formatted.endswith(";")
