@@ -65,7 +65,15 @@ class Text2SQLEngine:
                 )
             res.syntax_valid = valid
             if not formatted_sql:
-                res.error = warn or "Could not generate SQL for this prompt."
+                if res.source == "rate_limited" and retry_s > 0:
+                    res.syntax_valid = False
+                    res.error = (
+                        f"The free keyless AI endpoint is cooling down (~{retry_s}s remaining). "
+                        f"Please wait ~{retry_s}s and click Generate SQL again for a full AI answer, "
+                        f"or configure a free GEMINI_API_KEY / GROQ_API_KEY."
+                    )
+                else:
+                    res.error = warn or "Could not generate SQL for this prompt."
             elif history is None:
                 self.history.append((question, formatted_sql))
         except Exception as e:

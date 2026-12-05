@@ -35,6 +35,23 @@ class GeneratedSQL:
     source: str = "llm"
     model_name: str = ""
     rate_limited_retry: int = 0
+    confident: bool = True
+
+
+_RAW_SQL_PATTERNS = (
+    re.compile(r"^SELECT\s+(?:\*|DISTINCT\b|[\w\"`\[\(]+.*\bFROM\b|\d+\b)", re.IGNORECASE | re.DOTALL),
+    re.compile(r"^WITH\s+[a-z_]\w*\s+AS\s*\(", re.IGNORECASE | re.DOTALL),
+    re.compile(r"^INSERT\s+INTO\s+[a-z_]\w*", re.IGNORECASE | re.DOTALL),
+    re.compile(r"^UPDATE\s+[a-z_]\w*\s+SET\b", re.IGNORECASE | re.DOTALL),
+    re.compile(r"^DELETE\s+FROM\s+[a-z_]\w*", re.IGNORECASE | re.DOTALL),
+    re.compile(r"^CREATE\s+(?:OR\s+REPLACE\s+)?(?:TABLE|VIEW|INDEX|SCHEMA|DATABASE)\b", re.IGNORECASE | re.DOTALL),
+    re.compile(r"^ALTER\s+TABLE\s+[a-z_]\w*", re.IGNORECASE | re.DOTALL),
+)
+
+
+def _looks_like_raw_sql(raw: str) -> bool:
+    s = (raw or "").strip()
+    return any(p.match(s) for p in _RAW_SQL_PATTERNS)
 
 
 def _build_system_prompt(dialect_label: str) -> str:
@@ -152,6 +169,11 @@ class UniversalSQLSynthesizer:
         "whose", "there", "every", "only", "just", "also", "still", "already",
         "during", "since", "until", "before", "after", "across", "against", "around", "through",
         "into", "about", "like", "no", "zero",
+        # Adjectives, verbs & structural terms that must not become table names
+        "expensive", "cheapest", "cheap", "selling", "best", "running", "cumulative",
+        "compare", "comparing", "comparison", "duplicate", "duplicates", "older", "younger",
+        "names", "name", "increase", "decrease", "raise", "reduce", "remove", "delete",
+        "update", "set", "arrival", "departure", "department", "category", "tier", "status",
     }
 
     ORDINALS = {
@@ -265,21 +287,22 @@ class UniversalSQLSynthesizer:
             return "watch_time_minutes"
         return "amount"
 
-    def _result(self, sql: str, explanation: str, assumed_schema: str) -> GeneratedSQL:
+    def _result(self, sql: str, explanation: str, assumed_schema: str, confident: bool = True) -> GeneratedSQL:
         return GeneratedSQL(
             sql=sql,
             explanation=explanation,
             assumed_schema=assumed_schema,
             source="offline_synthesizer",
             model_name="Offline SQL Synthesizer",
+            confident=confident,
         )
 
     def synthesize(self, question: str, dialect: str = "postgresql", schema_hint: str = "") -> GeneratedSQL:
         raw = (question or "").strip()
         _, dialect_label = DIALECT_MAP.get((dialect or "postgresql").lower(), ("postgres", "PostgreSQL"))
 
-        # 1. Raw SQL passthrough
-        if re.match(r"^(SELECT|WITH|INSERT|UPDATE|DELETE|CREATE|ALTER)\b", raw, re.IGNORECASE):
+        # 1. Raw SQL passthrough (strict SQL grammar check so English "Delete all..." or "Update employee..." isn't treated as SQL)
+        if _looks_like_raw_sql(raw):
             return self._result(
                 sql=raw,
                 explanation="Validated and formatted your SQL statement for the selected dialect.",
@@ -316,7 +339,7 @@ class UniversalSQLSynthesizer:
             sec_cols = ["id", f"{self._singular(main_table)}_id", "amount", "quantity", "created_at"] if sec_table else []
 
         # 2. DDL / Schema Design
-        if "create table" in q or "create " in q and " tables" in q or "design a schema" in q or "database schema for" in q:
+        if "create table" in q or ("create " in q and " tables" in q) or "design a schema" in q or "database schema for" in q:
             if any(k in q for k in ("ride", "uber", "lyft", "cab", "taxi")):
                 sql = (
                     "CREATE TABLE users (\n"
@@ -370,6 +393,149 @@ class UniversalSQLSynthesizer:
             )
 
         val_col = self._extract_metric(q, main_cols if parsed_tables else None)
+        if ("expensive" in q or "cheapest" in q) and val_col == "amount":
+            val_col = "price"
+
+        # 2b. Natural-language DELETE
+        if re.match(r"^(?:delete|remove)\b", q):
+            target_table = explicit_table or main_table
+            del_wheres = []
+            for st in ("inactive", "active", "cancelled", "expired", "deleted", "pending", "unpaid", "rejected"):
+                if re.search(rf"\b{st}\b", q):
+                    del_wheres.append(f"status = '{st}'")
+            m_older = re.search(r"\bolder\s+than\s+(\d+)\s+(year|years|month|months|day|days)\b", q)
+            if m_older:
+                n_age = int(m_older.group(1))
+                unit = m_older.group(2).rstrip("s").upper()
+                del_wheres.append(f"created_at < CURRENT_DATE - INTERVAL '{n_age}' {unit}")
+            yr_del = re.search(r"\bbefore\s+(20\d{2}|19\d{2})\b", q)
+            if yr_del:
+                del_wheres.append(f"created_at < '{yr_del.group(1)}-01-01'")
+            if not del_wheres:
+                del_wheres.append("status = 'inactive'")
+            sql = f"DELETE FROM {target_table}\nWHERE " + " AND ".join(del_wheres)
+            return self._result(
+                sql=sql,
+                explanation=f"Deletes matching rows from `{target_table}` satisfying the specified status and age conditions.",
+                assumed_schema=f"{target_table}(id, status, created_at)",
+            )
+
+        # 2c. Natural-language UPDATE
+        m_upd = re.match(r"^(?:update|increase|decrease|raise|reduce)\b", q)
+        if m_upd:
+            target_table = explicit_table or main_table
+            set_col = val_col if val_col != "amount" else ("salary" if "salar" in q else ("price" if "price" in q else "amount"))
+            is_down = any(w in q for w in ("decrease", "reduce", "lower", "cut"))
+            m_pct = re.search(r"\bby\s+(\d+(?:\.\d+)?)\s*%", q)
+            if m_pct:
+                pct = float(m_pct.group(1))
+                factor = 1.0 - (pct / 100.0) if is_down else 1.0 + (pct / 100.0)
+                set_expr = f"{set_col} = {set_col} * {factor:.2f}"
+            else:
+                set_expr = f"{set_col} = {set_col} * 1.10" if not is_down else f"{set_col} = {set_col} * 0.90"
+            upd_wheres = []
+            m_dept = re.search(r"\bin\s+(?:the\s+)?([a-zA-Z0-9_-]+)\s+department\b", raw, re.IGNORECASE)
+            if m_dept:
+                upd_wheres.append(f"department = '{m_dept.group(1)}'")
+            for st in ("active", "inactive", "pending", "approved"):
+                if re.search(rf"\b{st}\b", q):
+                    upd_wheres.append(f"status = '{st}'")
+            where_part = ("\nWHERE " + " AND ".join(upd_wheres)) if upd_wheres else ""
+            sql = f"UPDATE {target_table}\nSET {set_expr}{where_part}"
+            return self._result(
+                sql=sql,
+                explanation=f"Updates `{set_col}` in `{target_table}`" + (" for matching rows." if upd_wheres else "."),
+                assumed_schema=f"{target_table}(id, {set_col}, department)",
+            )
+
+        # 2d. Duplicate detection ("List duplicate emails in the users table")
+        if re.search(r"\bduplicates?\b", q):
+            target_table = explicit_table or main_table
+            dup_col = "email"
+            for cand_col in ("email", "phone", "username", "sku", "code", "name", "ssn", "account_number"):
+                if re.search(rf"\b{cand_col}s?\b", q):
+                    dup_col = cand_col
+                    break
+            sql = (
+                f"SELECT {dup_col}, COUNT(*) AS duplicate_count\n"
+                f"FROM {target_table}\n"
+                f"GROUP BY {dup_col}\n"
+                f"HAVING COUNT(*) > 1\n"
+                f"ORDER BY duplicate_count DESC"
+            )
+            return self._result(
+                sql=sql,
+                explanation=f"Groups `{target_table}` by `{dup_col}` and filters `HAVING COUNT(*) > 1` to list duplicate values.",
+                assumed_schema=f"{target_table}(id, {dup_col})",
+            )
+
+        # 2e. Running total / cumulative sum
+        if re.search(r"\b(?:running\s+total|cumulative\s+(?:sum|total))\b", q):
+            target_table = (
+                "sales" if re.search(r"\bsales?\b", q)
+                else ("orders" if re.search(r"\borders?\b", q)
+                else ("transactions" if re.search(r"\btransactions?\b", q) else main_table))
+            )
+            metric_col = "amount" if val_col in ("sales", "sale", "amount") else val_col
+            sql = (
+                f"WITH daily_totals AS (\n"
+                f"  SELECT CAST(created_at AS DATE) AS event_date, SUM({metric_col}) AS daily_total\n"
+                f"  FROM {target_table}\n"
+                f"  GROUP BY CAST(created_at AS DATE)\n"
+                f")\n"
+                f"SELECT event_date, daily_total,\n"
+                f"       SUM(daily_total) OVER (ORDER BY event_date) AS running_total\n"
+                f"FROM daily_totals\n"
+                f"ORDER BY event_date"
+            )
+            return self._result(
+                sql=sql,
+                explanation=f"Aggregates daily totals from `{target_table}` and computes a cumulative sum via `SUM(...) OVER (ORDER BY event_date)`.",
+                assumed_schema=f"{target_table}(id, {metric_col}, created_at)",
+            )
+
+        # 2f. Period comparison ("Compare this month sales with last month sales")
+        if re.search(r"\b(?:this|current)\s+month\b.*\b(?:last|previous)\s+month\b", q) or ("compare" in q and "month" in q):
+            target_table = (
+                "sales" if re.search(r"\bsales?\b", q)
+                else ("orders" if re.search(r"\borders?\b", q) else main_table)
+            )
+            metric_col = "amount" if val_col in ("sales", "sale", "amount") else val_col
+            label = "sales" if "sale" in q else metric_col
+            sql = (
+                f"WITH monthly AS (\n"
+                f"  SELECT DATE_TRUNC('month', created_at) AS month_start, SUM({metric_col}) AS total_{label}\n"
+                f"  FROM {target_table}\n"
+                f"  WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1' MONTH\n"
+                f"  GROUP BY DATE_TRUNC('month', created_at)\n"
+                f")\n"
+                f"SELECT\n"
+                f"  SUM(CASE WHEN month_start = DATE_TRUNC('month', CURRENT_DATE) THEN total_{label} ELSE 0 END) AS this_month_{label},\n"
+                f"  SUM(CASE WHEN month_start = DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1' MONTH THEN total_{label} ELSE 0 END) AS last_month_{label},\n"
+                f"  SUM(CASE WHEN month_start = DATE_TRUNC('month', CURRENT_DATE) THEN total_{label} ELSE 0 END)\n"
+                f"    - SUM(CASE WHEN month_start = DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1' MONTH THEN total_{label} ELSE 0 END) AS diff\n"
+                f"FROM monthly"
+            )
+            return self._result(
+                sql=sql,
+                explanation=f"Aggregates `{target_table}` for the current and prior calendar months using `DATE_TRUNC` and computes the month-over-month difference.",
+                assumed_schema=f"{target_table}(id, {metric_col}, created_at)",
+            )
+
+        # 2g. Self-join manager / hierarchy
+        if re.search(r"\bmanagers?\b", q) and any(k in q for k in ("employee", "staff", "worker", "join")):
+            target_table = "employees" if "employee" in q else main_table
+            sql = (
+                f"SELECT e.id, e.name AS employee_name, m.name AS manager_name\n"
+                f"FROM {target_table} e\n"
+                f"LEFT JOIN {target_table} m ON m.id = e.manager_id\n"
+                f"ORDER BY e.id"
+            )
+            return self._result(
+                sql=sql,
+                explanation=f"Self-joins `{target_table}` via `manager_id` using a `LEFT JOIN` so employees without a manager are still returned.",
+                assumed_schema=f"{target_table}(id, name, manager_id)",
+            )
 
         # 3. Nth Highest / Nth Lowest (e.g. "second highest salary in the employees table")
         ord_pattern = "|".join(self.ORDINALS.keys())
@@ -488,12 +654,13 @@ class UniversalSQLSynthesizer:
 
         # Detect limit
         lim_m = re.search(r"\b(?:top|first|bottom|limit)\s+(\d+)\b", q) or re.search(r"\b(\d+)\s+(?:most|least|highest|lowest)\b", q)
-        limit_n = int(lim_m.group(1)) if lim_m else (10 if "top" in q or "most" in q or "highest" in q else 50)
+        m_each = re.search(r"\b(?:in each|per|for each)\s+([a-z_][a-z0-9_]*)\b", q)
+        is_singular_extreme = bool(not lim_m and "top" not in q and m_each and re.search(r"\b(?:most\s+expensive|cheapest|highest|lowest)\b", q))
+        limit_n = int(lim_m.group(1)) if lim_m else (1 if is_singular_extreme else (10 if "top" in q or "most" in q or "highest" in q else 50))
         asc = "ASC" if any(w in q for w in ("least", "lowest", "bottom", "cheapest", "oldest", "minimum")) else "DESC"
 
-        # 7. Top-N Per Group / Window Functions (e.g. "Top 3 employees in each department")
-        m_each = re.search(r"\b(?:in each|per|for each)\s+([a-z_][a-z0-9_]*)\b", q)
-        if "window" in q or "rank" in q or ("top" in q and m_each):
+        # 7. Top-N Per Group / Window Functions (e.g. "Top 3 employees in each department", "most expensive product in each category")
+        if "window" in q or "rank" in q or (m_each and ("top" in q or re.search(r"\b(?:most\s+expensive|cheapest|highest|lowest)\b", q))):
             part_col = self._singular(m_each.group(1)) if m_each else "department"
             alias = main_table[0]
             sql = (
@@ -511,6 +678,70 @@ class UniversalSQLSynthesizer:
                 sql=sql,
                 explanation=f"Uses `DENSE_RANK()` partitioned by `{part_col}` to return the top {limit_n} `{main_table}` per group in {dialect_label}.",
                 assumed_schema=f"{main_table}(id, name, {part_col}, {val_col})",
+            )
+
+        # 7b. Count how many <child> each <parent> ("Count how many orders each customer placed")
+        m_how_each = re.search(r"\bhow\s+many\s+([a-z_][a-z0-9_]*)\s+each\s+([a-z_][a-z0-9_]*)\b", q)
+        if m_how_each:
+            child_tbl = self._plural(self._singular(m_how_each.group(1)))
+            parent_tbl = self._plural(self._singular(m_how_each.group(2)))
+            p_alias = parent_tbl[0]
+            c_alias = child_tbl[0] if child_tbl[0] != p_alias else child_tbl[:2]
+            fk = f"{self._singular(parent_tbl)}_id"
+            count_col = f"{self._singular(child_tbl)}_count"
+            sql = (
+                f"SELECT {p_alias}.id, {p_alias}.name, COUNT({c_alias}.id) AS {count_col}\n"
+                f"FROM {parent_tbl} {p_alias}\n"
+                f"LEFT JOIN {child_tbl} {c_alias} ON {c_alias}.{fk} = {p_alias}.id\n"
+                f"GROUP BY {p_alias}.id, {p_alias}.name\n"
+                f"ORDER BY {count_col} DESC"
+            )
+            return self._result(
+                sql=sql,
+                explanation=f"Left-joins `{parent_tbl}` to `{child_tbl}` and counts matching `{child_tbl}` per `{self._singular(parent_tbl)}`.",
+                assumed_schema=f"{parent_tbl}(id, name), {child_tbl}(id, {fk})",
+            )
+
+        # 7c. Highest selling / Best selling ("Find the top 10 highest selling products")
+        if re.search(r"\b(?:highest|top|best)\s+selling\b", q):
+            p_alias = main_table[0]
+            fk = f"{self._singular(main_table)}_id"
+            sql = (
+                f"SELECT {p_alias}.id, {p_alias}.name,\n"
+                f"       SUM(oi.quantity) AS units_sold,\n"
+                f"       SUM(oi.quantity * oi.unit_price) AS total_revenue\n"
+                f"FROM {main_table} {p_alias}\n"
+                f"JOIN order_items oi ON oi.{fk} = {p_alias}.id\n"
+                f"GROUP BY {p_alias}.id, {p_alias}.name\n"
+                f"ORDER BY total_revenue DESC, units_sold DESC\n"
+                f"LIMIT {limit_n}"
+            )
+            return self._result(
+                sql=sql,
+                explanation=f"Joins `{main_table}` with `order_items` and ranks the top {limit_n} by total revenue and units sold.",
+                assumed_schema=f"{main_table}(id, name), order_items(id, {fk}, quantity, unit_price)",
+            )
+
+        # 7d. Total spend per parent entity ("Find customers who spent more than $5000")
+        m_spent = re.search(r"\bspent\s+(?:more than|over|above|at least|>)\s*\$?([\d,]+(?:\.\d+)?)", q)
+        if m_spent:
+            thresh_amt = m_spent.group(1).replace(",", "")
+            p_alias = main_table[0]
+            child_tbl = sec_table or "orders"
+            c_alias = child_tbl[0] if child_tbl[0] != p_alias else child_tbl[:2]
+            fk = f"{self._singular(main_table)}_id"
+            sql = (
+                f"SELECT {p_alias}.id, {p_alias}.name, SUM({c_alias}.amount) AS total_spent\n"
+                f"FROM {main_table} {p_alias}\n"
+                f"JOIN {child_tbl} {c_alias} ON {c_alias}.{fk} = {p_alias}.id\n"
+                f"GROUP BY {p_alias}.id, {p_alias}.name\n"
+                f"HAVING SUM({c_alias}.amount) > {thresh_amt}\n"
+                f"ORDER BY total_spent DESC"
+            )
+            return self._result(
+                sql=sql,
+                explanation=f"Sums `{child_tbl}` amounts per `{self._singular(main_table)}` and filters `HAVING SUM(...) > {thresh_amt}`.",
+                assumed_schema=f"{main_table}(id, name), {child_tbl}(id, {fk}, amount)",
             )
 
         # 8. SaaS MRR & Churn / Month-over-Month Growth
@@ -613,6 +844,9 @@ class UniversalSQLSynthesizer:
         if yr_m:
             yr = yr_m.group(1)
             wheres.append(f"{alias}.{date_col} >= '{yr}-01-01' AND {alias}.{date_col} < '{int(yr) + 1}-01-01'")
+        m_past = re.search(r"\b(?:past|last)\s+(\d+)\s+(day|days|month|months|year|years)\b", q)
+        if m_past:
+            wheres.append(f"{alias}.{date_col} >= CURRENT_DATE - INTERVAL '{int(m_past.group(1))}' {m_past.group(2).rstrip('s').upper()}")
 
         # 10. BETWEEN X AND Y filter
         m_bet = re.search(r"\bbetween\s+\$?([\d,]+(?:\.\d+)?)\s+and\s+\$?([\d,]+(?:\.\d+)?)\b", q)
@@ -702,6 +936,7 @@ class UniversalSQLSynthesizer:
             assumed += f", {sec_table}({', '.join(sec_cols[:5])})"
 
         where_sql = (" WHERE " + " AND ".join(wheres)) if wheres else ""
+        is_confident = True
 
         if any(w in q for w in ("how many", "count", "number of")) and not grp_col:
             sql = f"SELECT COUNT(*) AS total_{main_table} {from_clause}{where_sql}"
@@ -712,6 +947,14 @@ class UniversalSQLSynthesizer:
                     f"{from_clause}{where_sql}\n"
                     f"GROUP BY {alias}.{grp_col}\n"
                     f"ORDER BY avg_{val_col} {asc}"
+                )
+            elif re.search(r"\bwith\s+(?:the\s+)?(?:highest|lowest|max|min|top|bottom)\s+(?:average|avg|mean)\b", q):
+                sql = (
+                    f"SELECT {alias}.id, {alias}.name, ROUND(AVG({alias}.{val_col}), 2) AS avg_{val_col}\n"
+                    f"{from_clause}{where_sql}\n"
+                    f"GROUP BY {alias}.id, {alias}.name\n"
+                    f"ORDER BY avg_{val_col} {asc}\n"
+                    f"LIMIT {limit_n}"
                 )
             else:
                 sql = f"SELECT ROUND(AVG({alias}.{val_col}), 2) AS avg_{val_col} {from_clause}{where_sql}"
@@ -730,6 +973,7 @@ class UniversalSQLSynthesizer:
             else:
                 sql = f"SELECT {agg_expr} {from_clause}{where_sql}"
         else:
+            is_confident = bool(parsed_tables or wheres)
             sel_cols = ", ".join(f"{alias}.{c}" for c in main_cols[:5])
             order_col = f"{alias}.{val_col}" if any(w in q for w in ("top", "most", "highest", "lowest", "least", val_col)) else f"{alias}.id"
             sql = f"SELECT {sel_cols} {from_clause}{where_sql} ORDER BY {order_col} {asc} LIMIT {limit_n}"
@@ -738,6 +982,7 @@ class UniversalSQLSynthesizer:
             sql=sql,
             explanation=f"Generated a {dialect_label} query over `{main_table}` matching your filters and aggregations.",
             assumed_schema=assumed,
+            confident=is_confident,
         )
 
 
@@ -804,7 +1049,7 @@ class FreeOpenLLMClient:
                     pass
                 if e.code in (402, 429):
                     retry_after = _extract_retry_after(raw_err, e.headers, 45 if e.code == 402 else 5)
-                    if retry_after <= 20 and attempt == 0:
+                    if retry_after <= 25 and attempt == 0:
                         time.sleep(retry_after + 1)
                         continue
                     raise LLMRateLimitError(f"Pollinations HTTP {e.code}: retry after {retry_after}s", retry_after=retry_after)
@@ -1022,5 +1267,15 @@ class SQLGenerator:
                 pass
 
         fallback = self._synthesizer.synthesize(question, dialect=d_key, schema_hint=schema_hint)
+        if retry_after > 0 and not fallback.confident:
+            return GeneratedSQL(
+                sql="",
+                explanation="",
+                assumed_schema="",
+                source="rate_limited",
+                model_name="AI Cooldown",
+                rate_limited_retry=retry_after,
+                confident=False,
+            )
         fallback.rate_limited_retry = retry_after
         return fallback

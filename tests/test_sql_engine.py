@@ -158,6 +158,18 @@ def test_generator_lru_cache_and_fallback_rate_limit_notice(monkeypatch):
     ("Top 5 hospitals by number of patients", ["hospitals", "patients", "COUNT"], ["GROUP BY h.number"]),
     ("Top 5 cardiologists by patient recovery rate in 2025", ["2025", "NULLIF", "LIMIT 5"], []),
     ("Products priced between 50 and 150", ["BETWEEN 50 AND 150"], []),
+    ("Show all employees who joined in 2024", ["FROM employees", "2024-01-01"], []),
+    ("Find the top 10 highest selling products", ["FROM products", "JOIN order_items", "LIMIT 10"], ["sellings"]),
+    ("List duplicate emails in the users table", ["FROM users", "GROUP BY email", "HAVING COUNT(*) > 1"], ["JOIN emails"]),
+    ("Delete all inactive users older than 1 year", ["DELETE FROM users", "status = 'inactive'", "INTERVAL '1' YEAR"], ["older than 1 year;"]),
+    ("Update employee salaries by 10% in the Engineering department", ["UPDATE employees", "SET salary = salary * 1.10", "department = 'Engineering'"], ["by 10%;"]),
+    ("Routes with the highest average arrival delay over the past 90 days", ["FROM routes", "AVG(", "INTERVAL '90' DAY", "GROUP BY"], []),
+    ("Find the most expensive product in each category", ["FROM products", "DENSE_RANK()", "PARTITION BY", "category", "price"], ["expensives"]),
+    ("Count how many orders each customer placed", ["FROM customers", "LEFT JOIN orders", "GROUP BY"], []),
+    ("Find customers who spent more than $5000", ["FROM customers", "JOIN orders", "HAVING SUM", "5000"], []),
+    ("Show running total of daily sales", ["FROM sales", "SUM(daily_total) OVER (ORDER BY"], ["runnings"]),
+    ("Compare this month sales with last month sales", ["FROM sales", "DATE_TRUNC", "INTERVAL '1' MONTH"], ["compares"]),
+    ("Join employees with their manager names", ["FROM employees", "LEFT JOIN employees", "manager_id"], ["JOIN names"]),
 ])
 def test_synthesizer_tricky_real_world_queries(query, must_contain, must_not_contain):
     syn = UniversalSQLSynthesizer()
@@ -172,3 +184,17 @@ def test_synthesizer_tricky_real_world_queries(query, must_contain, must_not_con
     for d_key in DIALECT_MAP:
         formatted, ok, err = format_and_check_sql(res.sql, dialect=d_key)
         assert ok is True and not err and formatted.endswith(";")
+
+
+def test_rate_limited_low_confidence_prompt_refuses_guess(monkeypatch):
+    monkeypatch.delenv("OFFLINE_SQL_ONLY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    eng = Text2SQLEngine(SQLGenerator())
+    with patch.object(FreeOpenLLMClient, "chat", side_effect=LLMRateLimitError("cooldown", retry_after=40)):
+        r = eng.ask("Recommend an index strategy for partitioned event logs", dialect="postgresql")
+        assert r.source == "rate_limited"
+        assert r.sql == ""
+        assert r.syntax_valid is False
+        assert r.error is not None and "40s" in r.error
