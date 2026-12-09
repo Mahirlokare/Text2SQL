@@ -60,6 +60,16 @@ a {
 
 a:hover { text-decoration: underline; }
 
+code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-sub);
+  border: 1px solid var(--rule);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: var(--ink);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -565,10 +575,13 @@ button.full, .btn.full {
 }
 
 /* ---------- Auth Split Sheets (/login, /signup) & Letter Sheets (/verify_email, /resend) ---------- */
-.auth-split {
+.auth-wrap {
   max-width: 1020px;
   margin: 40px auto;
   padding: 0 24px;
+}
+
+.auth-split {
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: var(--sheet);
@@ -1020,6 +1033,8 @@ button.is-loading .spinner { display: inline-block; }
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--sheet);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .console-top {
@@ -1083,7 +1098,8 @@ button.is-loading .spinner { display: inline-block; }
 
 .console-body {
   background: var(--term-bg);
-  padding: 14px 0;
+  padding: 12px 0;
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -1091,7 +1107,7 @@ pre {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 13px;
-  line-height: 1.62;
+  line-height: 1.52;
   color: var(--term-ink);
   white-space: pre;
 }
@@ -1141,6 +1157,7 @@ pre.is-wrapped {
   padding: 15px 18px;
   font-size: 13px;
   color: var(--ink-2);
+  min-width: 0;
 }
 
 .inspector-col:first-child {
@@ -1231,6 +1248,8 @@ pre.is-wrapped {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .vault-head {
@@ -1290,11 +1309,11 @@ pre.is-wrapped {
   padding: 8px 10px;
   border-radius: var(--radius-xs);
   font-size: 11px;
-  line-height: 17px;
-  max-height: 84px;
-  white-space: pre;
-  overflow-x: auto;
-  overflow-y: hidden;
+  line-height: 16px;
+  max-height: 80px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
 }
 
 .vault-actions {
@@ -1357,7 +1376,7 @@ pre.is-wrapped {
 /* ---------- Responsive Breakpoints ---------- */
 @media (max-width: 1080px) {
   .workbench-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     border-left: 0;
     border-right: 0;
   }
@@ -1366,26 +1385,24 @@ pre.is-wrapped {
     border-top: 1px solid var(--rule);
   }
   .landing-hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 32px 0;
   }
   .capability-ledger {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
 }
 
 @media (max-width: 860px) {
-  .auth-split {
-    grid-template-columns: 1fr;
-    margin: 22px auto;
-  }
+  .auth-wrap { margin: 22px auto; }
+  .auth-split { grid-template-columns: minmax(0, 1fr); }
   .auth-ledger {
     border-right: 0;
     border-bottom: 1px solid var(--rule);
   }
   .workflow-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .wf-col {
     border-right: 0;
@@ -1395,19 +1412,19 @@ pre.is-wrapped {
   }
   .wf-col:last-child { border-bottom: 0; }
   .inspector-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .inspector-col:first-child {
     border-right: 0;
     border-bottom: 1px solid var(--rule);
   }
-  .starter-grid { grid-template-columns: 1fr; }
-  .blueprint-steps { grid-template-columns: 1fr; }
+  .starter-grid { grid-template-columns: minmax(0, 1fr); }
+  .blueprint-steps { grid-template-columns: minmax(0, 1fr); }
   .nav-crumb { display: none; }
 }
 
 @media (max-width: 640px) {
-  .nav-inner, .studio-pane, .landing-wrap, .auth-split, .letter-wrap { padding-left: 16px; padding-right: 16px; }
+  .nav-inner, .studio-pane, .landing-wrap, .auth-wrap, .letter-wrap { padding-left: 16px; padding-right: 16px; }
   .auth-ledger, .auth-sheet { padding: 24px 20px; }
   .hero-title { font-size: 31px; }
   .ledger-row { grid-template-columns: 1fr; gap: 4px; }

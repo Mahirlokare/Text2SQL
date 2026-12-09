@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Create Account — QueryPilot AI{% endblock %}
 {% block body %}
-<div class="auth-split">
-  <aside class="auth-ledger dark-mode" aria-label="Privacy & Encryption Guarantee">
-    <div>
-      <p class="eyebrow">Privacy Guarantee</p>
-      <h2>Zero plaintext PII or query text touches the disk.</h2>
-      <p class="sub">Before any account record or SQL prompt reaches storage, `FieldCipher` encrypts sensitive fields cleanly.</p>
-    </div>
+<div class="auth-wrap">
+  <div class="auth-split">
+    <aside class="auth-ledger dark-mode" aria-label="Privacy & Encryption Guarantee">
+      <div>
+        <p class="eyebrow">Privacy Guarantee</p>
+        <h2>Zero plaintext PII or query text touches the disk.</h2>
+        <p class="sub">Before any account record or SQL prompt reaches storage, FieldCipher encrypts sensitive fields cleanly.</p>
+      </div>
     <ul class="ledger-list">
       <li>
         <strong>HKDF-SHA256 Key Separation</strong>
@@ -47,5 +48,6 @@
     </form>
     <div class="foot">Already registered? <a href="{{ url_for('login') }}">Sign in</a></div>
   </section>
+  </div>
 </div>
 {% endblock %}

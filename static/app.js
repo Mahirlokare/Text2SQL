@@ -85,9 +85,6 @@ document.addEventListener("DOMContentLoaded", function () {
       row.appendChild(ln);
       row.appendChild(code);
       outer.appendChild(row);
-      if (idx < lines.length - 1) {
-        outer.appendChild(document.createTextNode("\n"));
-      }
     });
 
     preEl.textContent = "";

@@ -73,7 +73,7 @@ ORDER BY department, rnk;</pre>
     <div class="wf-col">
       <div class="wf-num">03</div>
       <h3>Inspect, export &amp; vault</h3>
-      <p>Read line-numbered syntax output alongside a concise query explanation and inferred table list, export `.sql` files, or reuse entries from your Encrypted Vault.</p>
+      <p>Read line-numbered syntax output alongside a concise query explanation and inferred table list, export <code>.sql</code> files, or reuse entries from your Encrypted Vault.</p>
     </div>
   </section>
 
@@ -86,19 +86,19 @@ ORDER BY department, rnk;</pre>
     <div class="ledger-rows">
       <div class="ledger-row">
         <div class="ledger-k">7 SQL Dialects</div>
-        <div class="ledger-v">PostgreSQL, MySQL, SQLite, SQL Server (T-SQL), BigQuery, Snowflake, and Oracle transpiled and formatted cleanly via `sqlglot`.</div>
+        <div class="ledger-v">PostgreSQL, MySQL, SQLite, SQL Server (T-SQL), BigQuery, Snowflake, and Oracle transpiled and formatted cleanly via <code>sqlglot</code>.</div>
       </div>
       <div class="ledger-row">
         <div class="ledger-k">Cooldown Resilience</div>
-        <div class="ledger-v">Handles upstream free-tier rate limits (`HTTP 402`) with a 256-slot cache, a 19-pattern deterministic SQL synthesizer, and explicit refusal on ambiguous prompts rather than fabricating broken SQL.</div>
+        <div class="ledger-v">Handles upstream free-tier rate limits (<code>HTTP 402</code>) with a 256-slot cache, a 19-pattern deterministic SQL synthesizer, and explicit refusal on ambiguous prompts rather than fabricating broken SQL.</div>
       </div>
       <div class="ledger-row">
         <div class="ledger-k">Encrypted at Rest</div>
-        <div class="ledger-v">Derives separate encryption and blind-index keys via HKDF-SHA256. Emails, names, prompts, and SQL are encrypted with Fernet AEAD (`AES-128-CBC + HMAC`) before hitting SQLite.</div>
+        <div class="ledger-v">Derives separate encryption and blind-index keys via HKDF-SHA256. Emails, names, prompts, and SQL are encrypted with Fernet AEAD (<code>AES-128-CBC + HMAC</code>) before hitting SQLite.</div>
       </div>
       <div class="ledger-row">
         <div class="ledger-k">Strict Browser CSP</div>
-        <div class="ledger-v">Locks scripts, styles, and fonts strictly to `'self'`, uses salted `scrypt` + 5-strike lockouts, verifies CSRF on every `POST`, and renders syntax colors without `innerHTML`.</div>
+        <div class="ledger-v">Locks scripts, styles, and fonts strictly to <code>'self'</code>, uses salted <code>scrypt</code> + 5-strike lockouts, verifies CSRF on every <code>POST</code>, and renders syntax colors without <code>innerHTML</code>.</div>
       </div>
     </div>
   </section>

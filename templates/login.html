@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Sign In — QueryPilot AI{% endblock %}
 {% block body %}
-<div class="auth-split">
-  <aside class="auth-ledger" aria-label="Account Security Architecture">
+<div class="auth-wrap">
+  <div class="auth-split">
+    <aside class="auth-ledger" aria-label="Account Security Architecture">
     <div>
       <p class="eyebrow">Security Architecture</p>
       <h2>Self-contained credentials with defense in depth.</h2>
@@ -41,5 +42,6 @@
     </form>
     <div class="foot">New here? <a href="{{ url_for('signup') }}">Create an account</a> · <a href="{{ url_for('resend') }}">Resend confirmation</a></div>
   </section>
+  </div>
 </div>
 {% endblock %}
