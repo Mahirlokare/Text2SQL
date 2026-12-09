@@ -29,17 +29,19 @@ def test_health_and_home_redirects_and_brand_logo(ui_client):
     assert h.status_code == 200
     assert h.data == b"ok"
 
-    # Logged out: / redirects to /login
+    # Logged out: / renders the editorial landing page with interactive SQL preview & auth CTAs
     root = ui_client.get("/")
-    assert root.status_code == 302
-    assert "/login" in root.headers["Location"]
+    assert root.status_code == 200
+    assert b"Create free account" in root.data
+    assert b"Sign in to workbench" in root.data
+    assert b'id="landingPreviewCode"' in root.data
 
     # Brand logo in corner is a clickable link to home ("/")
     login_html = ui_client.get("/login").data
     assert b'<a class="logo" href="/">Query<span>Pilot</span> AI</a>' in login_html
 
     # Zero inline onclick= or style= attributes in HTML (strict CSP compliance)
-    for page in ("/login", "/signup", "/resend"):
+    for page in ("/", "/login", "/signup", "/resend"):
         body = ui_client.get(page).data
         assert b"onclick=" not in body
         assert b"style=" not in body

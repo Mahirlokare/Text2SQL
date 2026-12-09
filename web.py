@@ -272,7 +272,10 @@ def issue_confirmation(user_id: int, email: str, name: str) -> tuple[bool, str]:
 # ---------- auth ----------
 @app.route("/")
 def index():
-    return redirect(url_for("dashboard") if "uid" in session else url_for("login"))
+    if "uid" in session:
+        return redirect(url_for("dashboard"))
+    dialects = [(k, v[1]) for k, v in DIALECT_MAP.items()]
+    return render_template("landing.html", dialects=dialects)
 
 
 @app.route("/signup", methods=["GET", "POST"])
@@ -493,12 +496,14 @@ def dashboard():
         for h in raw_hist
     ]
     dialects = [(k, v[1]) for k, v in DIALECT_MAP.items()]
+    selected_dialect_label = DIALECT_MAP.get(selected_dialect, ("postgres", "PostgreSQL"))[1]
     return render_template(
         "dashboard.html",
         result=result,
         hist=hist,
         dialects=dialects,
         selected_dialect=selected_dialect,
+        selected_dialect_label=selected_dialect_label,
     )
 
 

@@ -1,75 +1,92 @@
 {% extends "base.html" %}
 {% block title %}SQL Workbench — QueryPilot AI{% endblock %}
+{% block nav_context %}
+  <span class="nav-crumb">Workbench / <strong id="navDialectLabel">{{ selected_dialect_label }}</strong></span>
+{% endblock %}
 {% block body %}
-<div class="workbench">
-  <div class="studio-main">
+<div class="workbench-shell">
+  <div class="studio-pane">
     {% include "_flashes.html" %}
 
-    <section class="panel-card">
-      <div class="studio-head">
-        <div>
-          <h1>Universal SQL Workbench</h1>
-          <p>Ask any question for any industry in plain English — no database upload or schema setup needed.</p>
-        </div>
+    <div class="studio-top">
+      <div>
+        <p class="eyebrow">Universal Text-to-SQL Studio</p>
+        <h1>Query Workbench</h1>
+        <p>Describe any analytical, transactional, or schema-design request in plain English — zero database upload needed.</p>
+      </div>
+    </div>
+
+    <form method="post" id="sqlForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="dialect-tabs" role="group" aria-label="Target SQL Dialect">
+        {% for d_key, d_label in dialects %}
+          <button type="button" class="dialect-pill {% if d_key == selected_dialect %}active{% endif %}" data-dialect="{{ d_key }}" data-dialect-label="{{ d_label }}" aria-pressed="{{ 'true' if d_key == selected_dialect else 'false' }}">{{ d_label }}</button>
+        {% endfor %}
       </div>
 
-      <form method="post" id="sqlForm">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="dialect-select-wrap">
+        <label for="dialect">Target SQL Dialect</label>
+        <select name="dialect" id="dialect" aria-label="SQL Dialect Selector">
+          {% for d_key, d_label in dialects %}
+            <option value="{{ d_key }}" {% if d_key == selected_dialect %}selected{% endif %}>{{ d_label }}</option>
+          {% endfor %}
+        </select>
+      </div>
 
-        <div class="dialect-toolbar">
-          <div class="dialect-pills" role="group" aria-label="Target SQL Dialect">
-            {% for d_key, d_label in dialects %}
-              <button type="button" class="dialect-pill {% if d_key == selected_dialect %}active{% endif %}" data-dialect="{{ d_key }}">{{ d_label }}</button>
-            {% endfor %}
-          </div>
-          <div class="dialect-select-wrap">
-            <select name="dialect" id="dialect" aria-label="SQL Dialect Selector">
-              {% for d_key, d_label in dialects %}
-                <option value="{{ d_key }}" {% if d_key == selected_dialect %}selected{% endif %}>{{ d_label }}</option>
-              {% endfor %}
-            </select>
-          </div>
+      <div class="prompt-label-row">
+        <label for="q">Natural-language prompt</label>
+        <button type="button" class="btn alt sm" id="clearPromptBtn">Clear prompt</button>
+      </div>
+
+      <div class="prompt-editor" id="composerBox">
+        <div class="prompt-input-row">
+          <div class="prompt-gutter" aria-hidden="true">&gt;</div>
+          <textarea name="question" id="q" rows="3" placeholder="e.g. Detect accounts with more than 3 transactions over $10,000 within 24 hours" required maxlength="2000" autofocus></textarea>
         </div>
-
-        <div class="composer-box" id="composerBox">
-          <textarea name="question" id="q" rows="3" placeholder="Ask anything — e.g. Detect accounts with more than 3 transactions over $10,000 within 24 hours" required maxlength="2000" autofocus></textarea>
-          <div class="composer-foot">
-            <div class="composer-meta">
-              <span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span>
-              <span id="charCount">0 / 2000</span>
-            </div>
+        <div class="prompt-foot">
+          <div class="composer-meta">
+            <span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span>
+            <span id="charCount">0 / 2000</span>
+          </div>
+          <div class="composer-actions">
             <button type="submit" id="genBtn">
               <span class="spinner" aria-hidden="true"></span>
               <span class="btn-label">Generate SQL</span>
             </button>
           </div>
         </div>
-      </form>
+      </div>
 
-      <div class="starter-section">
-        <p class="section-label">Domain Starters</p>
-        <div class="starter-grid">
-          {% for tag, label, prompt in [
-            ("Healthcare", "Top 5 cardiologists by recovery rate", "Top 5 cardiologists by patient recovery rate in 2025"),
-            ("Banking", "Detect high-value fraud bursts", "Detect accounts with more than 3 transactions over $10,000 within 24 hours"),
-            ("Aviation", "Routes with highest average delays", "Routes with the highest average arrival delay over the past 90 days"),
-            ("SaaS", "Monthly MRR & churn by tier", "Monthly recurring revenue (MRR) and churn rate by subscription tier"),
-            ("Education", "Students above department GPA avg", "Students whose GPA is above their department average"),
-            ("HR", "Top 3 salaries per dept (window fn)", "Top 3 highest-paid employees in each department using window functions"),
-            ("Social", "Creators >10k followers growing MoM", "Creators with >10k followers whose engagement rate grew month-over-month"),
-            ("Schema", "Ride-sharing database DDL", "Create PostgreSQL tables for a ride-sharing app like Uber")
-          ] %}
-            <button type="button" class="chip" data-prompt="{{ prompt }}">
-              <span class="chip-tag">{{ tag }}</span>
-              <span>{{ label }}</span>
-            </button>
-          {% endfor %}
-        </div>
+      <div class="skeleton-bar" id="loadingSkeleton" aria-hidden="true">
+        <div class="skel-line"></div>
+        <div class="skel-line short"></div>
+      </div>
+    </form>
+
+    <section aria-label="Domain Starters">
+      <p class="section-label">Domain Starters</p>
+      <div class="starter-grid">
+        {% for tag, label, prompt in [
+          ("Healthcare", "Top 5 cardiologists by recovery rate", "Top 5 cardiologists by patient recovery rate in 2025"),
+          ("Banking", "Detect high-value fraud bursts", "Detect accounts with more than 3 transactions over $10,000 within 24 hours"),
+          ("Aviation", "Routes with highest average delays", "Routes with the highest average arrival delay over the past 90 days"),
+          ("SaaS", "Monthly MRR & churn by tier", "Monthly recurring revenue (MRR) and churn rate by subscription tier"),
+          ("Education", "Students above department GPA avg", "Students whose GPA is above their department average"),
+          ("HR", "Top 3 salaries per dept (window fn)", "Top 3 highest-paid employees in each department using window functions"),
+          ("Social", "Creators >10k followers growing MoM", "Creators with >10k followers whose engagement rate grew month-over-month"),
+          ("Schema", "Ride-sharing database DDL", "Create PostgreSQL tables for a ride-sharing app like Uber")
+        ] %}
+          <button type="button" class="chip" data-prompt="{{ prompt }}">
+            <span class="chip-tag">{{ tag }}</span>
+            <span>{{ label }}</span>
+          </button>
+        {% endfor %}
       </div>
     </section>
 
     {% if result %}
-      <section class="console-card" aria-label="Generated SQL Output">
+      <section class="terminal-stage" aria-label="Generated SQL Output">
         <div class="console-top">
           <div class="console-badges">
             <div class="term-dots" aria-hidden="true">
@@ -84,6 +101,7 @@
           </div>
           {% if result.sql %}
             <div class="console-actions">
+              <button type="button" class="btn alt sm" id="wrapToggleBtn" aria-pressed="false">Wrap lines</button>
               <button type="button" class="btn alt sm" id="copyBtn">Copy SQL</button>
               <a class="btn alt sm" href="{{ url_for('download_sql') }}">Download .sql</a>
             </div>
@@ -103,13 +121,16 @@
             <pre id="sqlOut">{{ result.sql }}</pre>
           </div>
           {% if result.explanation or result.assumed_schema %}
-            <div class="console-details">
+            <div class="inspector-grid">
               {% if result.explanation %}
-                <div class="explain-box"><b>How it works:</b> {{ result.explanation }}</div>
+                <div class="inspector-col">
+                  <p class="section-label">How It Works</p>
+                  <p>{{ result.explanation }}</p>
+                </div>
               {% endif %}
               {% if result.schema_tables or result.assumed_schema %}
-                <div class="schema-box">
-                  <b>Inferred Tables &amp; Columns</b>
+                <div class="inspector-col">
+                  <p class="section-label">Inferred Tables &amp; Columns</p>
                   <div class="schema-chips">
                     {% for tbl in result.schema_tables %}
                       <span class="schema-chip">{{ tbl }}</span>
@@ -124,24 +145,24 @@
         {% endif %}
       </section>
     {% else %}
-      <section class="empty-blueprint" aria-label="How It Works">
-        <p class="section-label">Workbench Ready</p>
-        <p class="sub">Pick a dialect above, describe what you want in plain English, and get production-ready SQL.</p>
+      <section class="empty-blueprint" aria-label="Workbench Guide">
+        <p class="section-label">Workbench Guide</p>
+        <p class="sub">Choose a target dialect above, enter any question in plain English, and inspect formatted SQL below.</p>
         <div class="blueprint-steps">
           <div class="bp-step">
-            <span class="bp-num">01</span>
-            <strong>Choose Dialect</strong>
+            <span class="bp-num">01 / DIALECT</span>
+            <strong>Pick SQL Target</strong>
             <span>PostgreSQL, MySQL, SQLite, T-SQL, BigQuery, Snowflake, or Oracle.</span>
           </div>
           <div class="bp-step">
-            <span class="bp-num">02</span>
-            <strong>Ask Any Domain</strong>
-            <span>Analytics, window functions, anti-joins, fraud bursts, or full table DDL.</span>
+            <span class="bp-num">02 / PROMPT</span>
+            <strong>Describe Intent</strong>
+            <span>Aggregations, CTEs, window rankings, anti-joins, or full table DDL.</span>
           </div>
           <div class="bp-step">
-            <span class="bp-num">03</span>
-            <strong>Copy AST-Verified SQL</strong>
-            <span>Validated with `sqlglot` and saved inside your encrypted query vault.</span>
+            <span class="bp-num">03 / VAULT</span>
+            <strong>Verify &amp; Export</strong>
+            <span>Inspect SQLGlot-checked syntax, download `.sql`, or reuse from your Vault.</span>
           </div>
         </div>
       </section>
@@ -150,7 +171,7 @@
 
   <aside class="vault-rail" aria-label="Encrypted Query Vault">
     <div class="vault-head">
-      <h2>Encrypted Vault <span class="badge dark">{{ hist|length }}</span></h2>
+      <h2>Encrypted Vault <span class="badge paper" id="vaultCount">{{ hist|length }}</span></h2>
       {% if hist %}
         <form method="post" action="{{ url_for('clear_history') }}" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -160,11 +181,14 @@
     </div>
 
     {% if hist %}
-      <ul class="vault-list">
+      <div class="vault-search-box">
+        <input type="search" id="vaultSearch" placeholder="Filter vault by query or dialect…" aria-label="Filter encrypted vault history">
+      </div>
+      <ul class="vault-list" id="vaultList">
         {% for h in hist %}
-          <li class="vault-item">
+          <li class="vault-item" data-vault-search="{{ (h.dialect ~ ' ' ~ h.question ~ ' ' ~ h.sql)|lower }}">
             <div class="vault-item-top">
-              <span class="badge {% if h.ok %}ok{% else %}warn{% endif %}">{{ h.dialect }}</span>
+              <span class="badge {% if h.ok %}paper-ok{% else %}paper-warn{% endif %}">{{ h.dialect }}</span>
               <span class="meta">{{ h.created_at }}</span>
             </div>
             <p class="vault-q">{{ h.question }}</p>
@@ -180,6 +204,7 @@
           </li>
         {% endfor %}
       </ul>
+      <p class="vault-empty-filter" id="vaultEmptyFilter">No saved queries match your filter.</p>
     {% else %}
       <p class="sub">No queries stored yet. Every prompt and generated SQL is encrypted at rest with Fernet AES.</p>
     {% endif %}

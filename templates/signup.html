@@ -1,9 +1,30 @@
 {% extends "base.html" %}
 {% block title %}Create Account — QueryPilot AI{% endblock %}
 {% block body %}
-<div class="auth-shell">
-  {% include "_auth_showcase.html" %}
-  <section class="auth-panel">
+<div class="auth-split">
+  <aside class="auth-ledger dark-mode" aria-label="Privacy & Encryption Guarantee">
+    <div>
+      <p class="eyebrow">Privacy Guarantee</p>
+      <h2>Zero plaintext PII or query text touches the disk.</h2>
+      <p class="sub">Before any account record or SQL prompt reaches storage, `FieldCipher` encrypts sensitive fields cleanly.</p>
+    </div>
+    <ul class="ledger-list">
+      <li>
+        <strong>HKDF-SHA256 Key Separation</strong>
+        Independently derives Fernet AEAD encryption keys and HMAC-SHA256 blind-index keys.
+      </li>
+      <li>
+        <strong>Single-Use Confirmation Tokens</strong>
+        24-hour signed activation links invalidate immediately after your first confirmation click.
+      </li>
+      <li>
+        <strong>Private Query Vault</strong>
+        Every generated prompt and SQL query is stored encrypted per user ID with one-click clear.
+      </li>
+    </ul>
+  </aside>
+
+  <section class="auth-sheet">
     <h1>Create account</h1>
     <p class="sub">Set up your encrypted QueryPilot AI workspace.</p>
     {% include "_flashes.html" %}
@@ -11,12 +32,12 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="name">Full Name</label>
       <input id="name" name="name" autocomplete="name" maxlength="100" placeholder="Your name" required autofocus>
-      <label for="email">Email</label>
+      <label for="email">Email address</label>
       <input id="email" type="email" name="email" autocomplete="email" maxlength="254" placeholder="you@domain.com" required>
       <label for="password">Password (min 8 chars, include a letter &amp; number/symbol)</label>
       <div class="pw-wrap">
         <input id="password" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Create a strong password" required>
-        <button type="button" class="pw-toggle" data-toggle-pw="password">Show</button>
+        <button type="button" class="pw-toggle" data-toggle-pw="password" aria-pressed="false">Show</button>
       </div>
       <div class="pw-rules" id="pwRules">
         <span class="pw-rule" data-rule="len">8+ characters</span>

@@ -5,17 +5,17 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script defer src="{{ url_for('static', filename='app.js') }}"></script>
 </head><body>
+<a class="skip-link" href="#mainContent">Skip to content</a>
 <header class="nav">
   <div class="nav-inner">
-    <div class="brand-wrap">
-      <img src="{{ url_for('static', filename='logo.svg') }}" alt="" class="brand-icon" width="28" height="28">
-      <a class="logo" href="{{ url_for('index') }}">Query<span>Pilot</span> AI</a>
+    <div class="nav-left">
+      <div class="brand-wrap">
+        <img src="{{ url_for('static', filename='logo.svg') }}" alt="QueryPilot AI mark" class="brand-icon" width="26" height="26">
+        <a class="logo" href="{{ url_for('index') }}">Query<span>Pilot</span> AI</a>
+      </div>
+      {% block nav_context %}{% endblock %}
     </div>
-    <div class="nav-status" aria-hidden="true">
-      <span class="status-dot"></span>
-      <span>7 SQL Dialects · AST Verified · Encrypted at Rest</span>
-    </div>
-    <div class="nav-right">
+    <nav class="nav-right" aria-label="Account navigation">
       {% if session.uid %}
         <span class="user-pill">Hi, {{ session.name }}</span>
         <form method="post" action="{{ url_for('logout') }}" class="inline-form">
@@ -23,17 +23,18 @@
           <button type="submit" class="link-btn">Sign out</button>
         </form>
       {% else %}
-        <a href="{{ url_for('login') }}">Sign in</a>
+        <a class="nav-link" href="{{ url_for('login') }}">Sign in</a>
         <a class="btn sm" href="{{ url_for('signup') }}">Create account</a>
       {% endif %}
-    </div>
+    </nav>
   </div>
 </header>
-<main class="page-body">{% block body %}{% endblock %}</main>
+<main id="mainContent" class="page-body">{% block body %}{% endblock %}</main>
+<div id="toastRegion" class="toast" role="status" aria-live="polite"></div>
 <footer class="site-foot">
   <div class="site-foot-inner">
-    <span>QueryPilot AI — Universal Multi-Dialect Text-to-SQL Workbench</span>
-    <span>No DB Upload Needed · SQLGlot AST Checked · Fernet AES + HMAC Protected</span>
+    <span>QueryPilot AI — Zero-Database Multi-Dialect NL-to-SQL Workbench</span>
+    <span>7 SQL Dialects · SQLGlot AST Checked · Fernet AES + HMAC Vault</span>
   </div>
 </footer>
 </body></html>

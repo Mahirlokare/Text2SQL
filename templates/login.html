@@ -1,20 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Sign In — QueryPilot AI{% endblock %}
 {% block body %}
-<div class="auth-shell">
-  {% include "_auth_showcase.html" %}
-  <section class="auth-panel">
+<div class="auth-split">
+  <aside class="auth-ledger" aria-label="Account Security Architecture">
+    <div>
+      <p class="eyebrow">Security Architecture</p>
+      <h2>Self-contained credentials with defense in depth.</h2>
+      <p class="sub">Your account signs directly into an encrypted session without external identity trackers.</p>
+    </div>
+    <ul class="ledger-list">
+      <li>
+        <strong>Salted scrypt Password Hashing</strong>
+        Credentials are never stored in plaintext and include a constant-time dummy verification timing shield.
+      </li>
+      <li>
+        <strong>5-Strike Account Lockout</strong>
+        Repeated failed sign-ins trigger a 15-minute cooldown, alongside sliding-window IP rate limits.
+      </li>
+      <li>
+        <strong>Fresh Session &amp; CSRF Rotation</strong>
+        Every login regenerates your HTTPOnly session cookie and rotates cryptographic CSRF tokens.
+      </li>
+    </ul>
+  </aside>
+
+  <section class="auth-sheet">
     <h1>Welcome back</h1>
     <p class="sub">Sign in to open your SQL workbench and encrypted query vault.</p>
     {% include "_flashes.html" %}
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label for="email">Email</label>
+      <label for="email">Email address</label>
       <input id="email" type="email" name="email" autocomplete="email" placeholder="you@domain.com" required autofocus>
       <label for="password">Password</label>
       <div class="pw-wrap">
         <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Enter your password" required>
-        <button type="button" class="pw-toggle" data-toggle-pw="password">Show</button>
+        <button type="button" class="pw-toggle" data-toggle-pw="password" aria-pressed="false">Show</button>
       </div>
       <button class="full" type="submit">Sign in</button>
     </form>

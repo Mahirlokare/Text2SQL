@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Confirm Account — QueryPilot AI{% endblock %}
 {% block body %}
-<div class="auth-shell">
-  {% include "_auth_showcase.html" %}
-  <section class="auth-panel center">
+<div class="letter-wrap">
+  <section class="letter-sheet center">
+    <p class="eyebrow">Account Activation</p>
     {% if sent %}
       <h1>Check your inbox</h1>
       <p class="sub">We sent a single-use confirmation link to <b>{{ email }}</b>. Click it to activate your account.</p>

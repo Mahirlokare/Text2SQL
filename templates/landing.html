@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}QueryPilot AI — Plain English to Dialect-Exact SQL{% endblock %}
+{% block nav_context %}
+  <span class="nav-crumb">7 Dialects · <strong>Zero DB Upload</strong></span>
+{% endblock %}
+{% block body %}
+<div class="landing-wrap">
+  <section class="landing-hero">
+    <div>
+      <p class="eyebrow">Universal NL-to-SQL Workbench</p>
+      <h1 class="hero-title">Write any SQL query in plain English. Get dialect-exact SQL without touching a database.</h1>
+      <p class="hero-copy">
+        Describe analytical joins, window functions, fraud bursts, or table DDL for any domain. QueryPilot AI infers realistic schemas on the fly, verifies syntax with SQLGlot across seven dialects, and stores your history encrypted at rest.
+      </p>
+      <div class="hero-actions">
+        <a class="btn" href="{{ url_for('signup') }}">Create free account</a>
+        <a class="btn alt" href="{{ url_for('login') }}">Sign in to workbench</a>
+      </div>
+      <div class="hero-facts">
+        <span>No CSV or DB upload</span>
+        <span>AST Syntax Checked</span>
+        <span>Fernet AES Encrypted Vault</span>
+      </div>
+    </div>
+
+    <div class="preview-switcher" aria-label="Interactive Multi-Dialect SQL Preview">
+      <div class="preview-bar">
+        <div class="term-dots" aria-hidden="true">
+          <span class="dot dot-r"></span>
+          <span class="dot dot-y"></span>
+          <span class="dot dot-g"></span>
+        </div>
+        <div class="preview-tabs" role="group" aria-label="Preview SQL Dialect">
+          <button type="button" class="preview-tab active" data-preview-dialect="postgresql" aria-pressed="true">PostgreSQL</button>
+          <button type="button" class="preview-tab" data-preview-dialect="tsql" aria-pressed="false">T-SQL</button>
+          <button type="button" class="preview-tab" data-preview-dialect="bigquery" aria-pressed="false">BigQuery</button>
+          <button type="button" class="preview-tab" data-preview-dialect="oracle" aria-pressed="false">Oracle</button>
+        </div>
+      </div>
+      <div class="preview-prompt"><span>&gt;</span>Top 3 highest-paid employees in each department using window functions</div>
+      <div class="console-body">
+        <pre class="code-preview" id="landingPreviewCode">WITH ranked AS (
+  SELECT
+    e.id,
+    e.name,
+    e.department,
+    e.salary,
+    DENSE_RANK() OVER (
+      PARTITION BY e.department
+      ORDER BY e.salary DESC
+    ) AS rnk
+  FROM employees AS e
+)
+SELECT id, name, department, salary, rnk
+FROM ranked
+WHERE rnk &lt;= 3
+ORDER BY department, rnk;</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="workflow-strip" aria-label="How QueryPilot AI works">
+    <div class="wf-col">
+      <div class="wf-num">01</div>
+      <h3>Describe your question</h3>
+      <p>Type natural English for banking, healthcare, SaaS metrics, logistics, HR, or schema design. No table schema upload or live DB credentials are required.</p>
+    </div>
+    <div class="wf-col">
+      <div class="wf-num">02</div>
+      <h3>Compile for your dialect</h3>
+      <p>Requests route through an LRU cache, LLM inference with a 19-pattern offline fallback, and SQLGlot AST transpilation across all seven target SQL dialects.</p>
+    </div>
+    <div class="wf-col">
+      <div class="wf-num">03</div>
+      <h3>Inspect, export &amp; vault</h3>
+      <p>Read line-numbered syntax output alongside a concise query explanation and inferred table list, export `.sql` files, or reuse entries from your Encrypted Vault.</p>
+    </div>
+  </section>
+
+  <section class="capability-ledger" aria-label="Engineering architecture ledger">
+    <div class="ledger-intro">
+      <p class="eyebrow">Built With Engineering Rigor</p>
+      <h2>Designed for privacy, dialect accuracy, and zero lock-in.</h2>
+      <p class="sub">Every component runs self-contained without third-party auth tracking, external CDNs, or Google Fonts.</p>
+    </div>
+    <div class="ledger-rows">
+      <div class="ledger-row">
+        <div class="ledger-k">7 SQL Dialects</div>
+        <div class="ledger-v">PostgreSQL, MySQL, SQLite, SQL Server (T-SQL), BigQuery, Snowflake, and Oracle transpiled and formatted cleanly via `sqlglot`.</div>
+      </div>
+      <div class="ledger-row">
+        <div class="ledger-k">Cooldown Resilience</div>
+        <div class="ledger-v">Handles upstream free-tier rate limits (`HTTP 402`) with a 256-slot cache, a 19-pattern deterministic SQL synthesizer, and explicit refusal on ambiguous prompts rather than fabricating broken SQL.</div>
+      </div>
+      <div class="ledger-row">
+        <div class="ledger-k">Encrypted at Rest</div>
+        <div class="ledger-v">Derives separate encryption and blind-index keys via HKDF-SHA256. Emails, names, prompts, and SQL are encrypted with Fernet AEAD (`AES-128-CBC + HMAC`) before hitting SQLite.</div>
+      </div>
+      <div class="ledger-row">
+        <div class="ledger-k">Strict Browser CSP</div>
+        <div class="ledger-v">Locks scripts, styles, and fonts strictly to `'self'`, uses salted `scrypt` + 5-strike lockouts, verifies CSRF on every `POST`, and renders syntax colors without `innerHTML`.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-band">
+    <div>
+      <h2>Ready to open your SQL workbench?</h2>
+      <p>Create an encrypted account in seconds and generate verified queries for any dialect.</p>
+    </div>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('signup') }}">Get started free</a>
+      <a class="btn alt" href="{{ url_for('login') }}">Sign in</a>
+    </div>
+  </section>
+</div>
+{% endblock %}
